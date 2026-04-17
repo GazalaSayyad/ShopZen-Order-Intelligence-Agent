@@ -1,138 +1,88 @@
-"""
-main.py — Application entry point for the E-Commerce Order Intelligence Agent Team.
-
-Usage:
-    python main.py                  # Production frontend at :8080
-    python main.py --dev-ui         # Production frontend at :8080  +  ADK Dev UI at :8081
-    python main.py --port 9000      # Custom port
-
-How it works:
-    - Port 8080 → serves YOUR custom frontend (frontend/index.html or index.html)
-                  AND all ADK REST API endpoints (/run, /run_sse, /list-apps, etc.)
-    - Port 8081 → ADK's built-in /dev/ui (only with --dev-ui flag)
-"""
-
 import os
-import sys
-import threading
-import argparse
+import warnings
+from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse
-from google.adk.cli.fast_api import get_fast_api_app
+from pydantic import BaseModel
 
-# ── Parse CLI args ONLY when run as __main__ ─────────────────────────────────
-# When uvicorn imports this as a module (e.g. uvicorn main:app), argparse
-# must NOT run — it would try to parse uvicorn's own CLI args and crash.
-_args_port       = int(os.environ.get("PORT", 8080))
-_args_dev_ui     = False
-_args_dev_ui_port = 8081
+from google.genai import types
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="ShopZen Order Intelligence Agent")
-    parser.add_argument("--dev-ui", action="store_true",
-                        help="Also launch ADK Dev UI on port 8081")
-    parser.add_argument("--port", type=int, default=_args_port,
-                        help="Port for the main server (default: 8080)")
-    parser.add_argument("--dev-ui-port", type=int, default=8081,
-                        help="Port for ADK Dev UI (default: 8081)")
-    _parsed = parser.parse_args()
-    _args_port        = _parsed.port
-    _args_dev_ui      = _parsed.dev_ui
-    _args_dev_ui_port = _parsed.dev_ui_port
+# Suppress noisy warnings
+warnings.filterwarnings("ignore", message="Your application has authenticated using end user credentials")
+warnings.filterwarnings("ignore", category=UserWarning, module="pydantic")
 
-# ── Paths ─────────────────────────────────────────────────────────────────────
-BASE_DIR  = os.path.dirname(os.path.abspath(__file__))
-AGENT_DIR = BASE_DIR      # ADK discovers workflow_agents/ relative to this
+# Load environment variables
+load_dotenv(Path(__file__).parent / ".env")
 
-SESSION_SERVICE_URI = "sqlite:///./sessions.db"
-ALLOWED_ORIGINS     = ["*"]
+# Import your root agent
+from workflow_agents.agent import root_agent
 
-# ── Build the main FastAPI app ────────────────────────────────────────────────
-# web=False → no ADK dev UI on this port (we serve our own index.html)
-# All ADK REST endpoints (/run, /run_sse, /list-apps, /apps/...) are
-# always registered regardless of the web= flag.
-app: FastAPI = get_fast_api_app(
-    agents_dir=AGENT_DIR,
-    session_service_uri=SESSION_SERVICE_URI,
-    allow_origins=ALLOWED_ORIGINS,
-    web=False,
-)
+APP_NAME = "shopzen-support"
 
-# ── Serve the production frontend ─────────────────────────────────────────────
-def _find_index() -> str | None:
-    """Locate index.html — support both flat and nested layouts."""
-    for candidate in [
-        os.path.join(BASE_DIR, "frontend", "index.html"),
-        os.path.join(BASE_DIR, "index.html"),
-    ]:
-        if os.path.exists(candidate):
-            return candidate
-    return None
+# 1. Initialize FastAPI (Exactly like your working app)
+app = FastAPI()
 
+# 2. Mount Static Files using robust Path resolution
+static_dir = Path(__file__).parent / "frontend"
+os.makedirs(static_dir, exist_ok=True)
+app.mount("/frontend", StaticFiles(directory=static_dir), name="frontend")
+
+# 3. Setup Runner and Session Service
+session_service = InMemorySessionService()
+runner = Runner(app_name=APP_NAME, agent=root_agent, session_service=session_service)
+
+# 4. Serve the HTML Interface
 @app.get("/")
-async def serve_root():
-    """Serve the ShopZen production dashboard."""
-    path = _find_index()
-    if path:
-        return FileResponse(path, media_type="text/html")
-    return HTMLResponse(
-        "<h2>index.html not found</h2>"
-        "<p>Place <code>index.html</code> next to <code>main.py</code> "
-        "or inside a <code>frontend/</code> subfolder.</p>",
-        status_code=404,
-    )
+async def root():
+    return FileResponse(Path(__file__).parent / "frontend" / "index.html")
 
-# Serve static assets from frontend/ (CSS, JS, images if any)
-_frontend_dir = os.path.join(BASE_DIR, "frontend")
-if os.path.isdir(_frontend_dir):
-    app.mount("/static", StaticFiles(directory=_frontend_dir), name="static")
+# 5. Define Request Model
+class ChatRequest(BaseModel):
+    message: str
+    session_id: str = "demo_session"
 
-
-@app.get("/health")
-async def health():
-    return {"status": "ok"}
-
-# ── ADK Dev UI app (optional, port 8081) ─────────────────────────────────────
-def _build_dev_ui_app() -> FastAPI:
-    dev_app: FastAPI = get_fast_api_app(
-        agents_dir=AGENT_DIR,
-        session_service_uri=SESSION_SERVICE_URI,
-        allow_origins=ALLOWED_ORIGINS,
-        web=True,   # This enables /dev/ui
-    )
-    return dev_app
-
-def _run_dev_ui(port: int):
-    dev_app = _build_dev_ui_app()
-    print(f"  🛠  ADK Dev UI  →  http://localhost:{port}/dev/ui")
-    uvicorn.run(dev_app, host="0.0.0.0", port=port, log_level="warning")
-
-
-# ── Entry point ───────────────────────────────────────────────────────────────
-if __name__ == "__main__":
-    print()
-    print("╔══════════════════════════════════════════════════════╗")
-    print("║        ShopZen — Order Intelligence Agent            ║")
-    print("╠══════════════════════════════════════════════════════╣")
-    print(f"  🌐  Production UI  →  http://localhost:{_args_port}/")
-    print(f"  📡  ADK API        →  http://localhost:{_args_port}/list-apps")
-    print(f"  🏥  Health check   →  http://localhost:{_args_port}/health")
-
-    if _args_dev_ui:
-        dev_thread = threading.Thread(
-            target=_run_dev_ui,
-            args=(_args_dev_ui_port,),
-            daemon=True,
+# 6. Chat API Endpoint
+@app.post("/api/chat")
+async def chat_endpoint(request: ChatRequest):
+    user_id = "demo_user"
+    
+    try:
+        # Await the session methods just like your working example
+        session = await session_service.get_session(
+            app_name=APP_NAME, user_id=user_id, session_id=request.session_id
         )
-        dev_thread.start()
-    else:
-        print()
-        print("  💡  Tip: run with --dev-ui to also open ADK's agent")
-        print(f"      explorer at http://localhost:{_args_dev_ui_port}/dev/ui")
+        if not session:
+            await session_service.create_session(
+                app_name=APP_NAME, user_id=user_id, session_id=request.session_id
+            )
 
-    print("╚══════════════════════════════════════════════════════╝")
-    print()
-    uvicorn.run(app, host="0.0.0.0", port=_args_port)
+        content = types.Content(role="user", parts=[types.Part(text=request.message)])
+        reply_text = ""
+        
+        # Stream events asynchronously using run_async (since we are doing HTTP, not WebSockets)
+        async for event in runner.run_async(
+            user_id=user_id,
+            session_id=request.session_id,
+            new_message=content
+        ):
+            if event.is_final_response():
+                if event.content and getattr(event.content, "parts", None):
+                    reply_text = event.content.parts[0].text
+                break
+        
+        return {"reply": reply_text or "No text response generated."}
+        
+    except Exception as e:
+        print(f"[Error] {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8080))
+    print(f"\n✅ ShopZen App running at: http://localhost:{port}\n")
+    uvicorn.run(app, host="0.0.0.0", port=port)

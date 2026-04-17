@@ -1,1444 +1,325 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ShopZen — Order Support Intelligence</title>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Crimson+Pro:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
-<style>
-  /* ── Design language: Dark industrial utility meets precision retail ops ── */
-  :root {
-    --bg:         #0a0b0e;
-    --surface:    #111318;
-    --surface2:   #181c23;
-    --border:     #1f2430;
-    --border2:    #2a3045;
-    --accent:     #f97316;   /* Shopify-ish orange — action color */
-    --accent2:    #22d3ee;   /* Cyan — data/info color */
-    --success:    #4ade80;
-    --warn:       #facc15;
-    --danger:     #f87171;
-    --escalate:   #c084fc;
-    --text:       #e8eaf0;
-    --text2:      #8892a4;
-    --text3:      #4a5568;
-    --mono:       'DM Mono', monospace;
-    --display:    'Syne', sans-serif;
-    --serif:      'Crimson Pro', Georgia, serif;
-  }
-
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  html { font-size: 16px; scroll-behavior: smooth; }
-
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--display);
-    min-height: 100vh;
-    overflow-x: hidden;
-    cursor: default;
-  }
-
-  /* ── Subtle grid background ── */
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background-image:
-      linear-gradient(var(--border) 1px, transparent 1px),
-      linear-gradient(90deg, var(--border) 1px, transparent 1px);
-    background-size: 40px 40px;
-    opacity: 0.4;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  /* ── Top noise grain overlay ── */
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-    pointer-events: none;
-    opacity: 0.5;
-    z-index: 0;
-  }
-
-  /* ── Layout wrapper ── */
-  .wrapper {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    grid-template-columns: 280px 1fr;
-    grid-template-rows: 64px 1fr;
-    grid-template-areas:
-      "header header"
-      "sidebar main";
-    min-height: 100vh;
-  }
-
-  /* ════ HEADER ════════════════════════════════════════════════ */
-  header {
-    grid-area: header;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 28px;
-    background: rgba(10,11,14,0.95);
-    border-bottom: 1px solid var(--border);
-    backdrop-filter: blur(12px);
-    position: sticky;
-    top: 0;
-    z-index: 100;
-  }
-
-  .logo {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .logo-icon {
-    width: 32px;
-    height: 32px;
-    background: var(--accent);
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 16px;
-  }
-
-  .logo-text {
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-  }
-
-  .logo-text span { color: var(--accent); }
-
-  .header-right {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-  }
-
-  .status-dot {
-    width: 8px; height: 8px;
-    border-radius: 50%;
-    background: var(--success);
-    box-shadow: 0 0 8px var(--success);
-    animation: pulse-dot 2s infinite;
-  }
-
-  @keyframes pulse-dot {
-    0%, 100% { opacity: 1; }
-    50%       { opacity: 0.4; }
-  }
-
-  .status-label {
-    font-size: 12px;
-    color: var(--text2);
-    font-family: var(--mono);
-  }
-
-  .api-config-btn {
-    background: var(--surface2);
-    border: 1px solid var(--border2);
-    color: var(--text2);
-    padding: 6px 14px;
-    border-radius: 6px;
-    font-family: var(--mono);
-    font-size: 12px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .api-config-btn:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  /* ════ SIDEBAR ════════════════════════════════════════════════ */
-  aside {
-    grid-area: sidebar;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-    padding: 24px 0;
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-    position: sticky;
-    top: 64px;
-    height: calc(100vh - 64px);
-  }
-
-  .sidebar-section {
-    padding: 0 20px;
-    margin-bottom: 28px;
-  }
-
-  .sidebar-label {
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 2px;
-    color: var(--text3);
-    text-transform: uppercase;
-    margin-bottom: 12px;
-  }
-
-  /* Quick order pills */
-  .order-pill {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: all 0.2s;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .order-pill::before {
-    content: '';
-    position: absolute;
-    left: 0; top: 0; bottom: 0;
-    width: 3px;
-    background: var(--border2);
-    border-radius: 3px 0 0 3px;
-    transition: background 0.2s;
-  }
-
-  .order-pill:hover { border-color: var(--border2); transform: translateX(2px); }
-  .order-pill:hover::before { background: var(--accent); }
-
-  .order-pill.intransit::before { background: var(--warn); }
-  .order-pill.lost::before     { background: var(--danger); }
-  .order-pill.delivered::before{ background: var(--success); }
-
-  .order-pill-id {
-    font-family: var(--mono);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text);
-  }
-
-  .order-pill-meta {
-    font-size: 11px;
-    color: var(--text2);
-  }
-
-  .order-pill-status {
-    margin-left: auto;
-    font-family: var(--mono);
-    font-size: 10px;
-    padding: 2px 8px;
-    border-radius: 4px;
-  }
-
-  .order-pill.intransit .order-pill-status { background: rgba(250,204,21,0.15); color: var(--warn); }
-  .order-pill.lost .order-pill-status     { background: rgba(248,113,113,0.15); color: var(--danger); }
-  .order-pill.delivered .order-pill-status{ background: rgba(74,222,128,0.15); color: var(--success); }
-
-  /* Quick links */
-  .quick-link {
-    display: block;
-    padding: 8px 14px;
-    font-size: 13px;
-    color: var(--text2);
-    text-decoration: none;
-    transition: all 0.2s;
-    border-radius: 6px;
-    margin-bottom: 4px;
-  }
-
-  .quick-link:hover {
-    background: var(--surface2);
-    color: var(--accent);
-    padding-left: 18px;
-  }
-
-  /* ════ MAIN AREA ════════════════════════════════════════════════ */
-  main {
-    grid-area: main;
-    padding: 32px 40px;
-    overflow-y: auto;
-  }
-
-  /* Section heading */
-  .section-head {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 24px;
-  }
-
-  .section-head h1 {
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: -0.8px;
-  }
-
-  .badge {
-    font-family: var(--mono);
-    font-size: 11px;
-    padding: 4px 10px;
-    border-radius: 5px;
-    background: rgba(34,211,238,0.12);
-    color: var(--accent2);
-    border: 1px solid rgba(34,211,238,0.2);
-  }
-
-  /* Stats grid */
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 18px;
-    margin-bottom: 32px;
-  }
-
-  .stat-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 20px 22px;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .stat-card::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0;
-    width: 100%;
-    height: 2px;
-    background: var(--border2);
-  }
-
-  .stat-card.refund::before    { background: var(--accent2); }
-  .stat-card.reship::before    { background: var(--warn); }
-  .stat-card.escalate::before  { background: var(--escalate); }
-
-  .stat-label {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--text3);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-bottom: 8px;
-  }
-
-  .stat-value {
-    font-size: 34px;
-    font-weight: 800;
-    letter-spacing: -1px;
-    color: var(--text);
-    line-height: 1;
-  }
-
-  /* Complaint entry */
-  .complaint-section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 28px;
-    margin-bottom: 32px;
-  }
-
-  .complaint-section h2 {
-    font-size: 18px;
-    font-weight: 700;
-    margin-bottom: 16px;
-  }
-
-  .form-group {
-    margin-bottom: 20px;
-  }
-
-  .form-group label {
-    display: block;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--text2);
-    margin-bottom: 8px;
-  }
-
-  textarea {
-    width: 100%;
-    min-height: 120px;
-    background: var(--surface2);
-    border: 1px solid var(--border2);
-    border-radius: 8px;
-    padding: 14px 16px;
-    color: var(--text);
-    font-family: var(--display);
-    font-size: 14px;
-    line-height: 1.5;
-    resize: vertical;
-    transition: all 0.2s;
-  }
-
-  textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(249,115,22,0.1);
-  }
-
-  .btn-submit {
-    background: var(--accent);
-    border: none;
-    color: #000;
-    font-family: var(--display);
-    font-size: 14px;
-    font-weight: 700;
-    padding: 12px 28px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: all 0.2s;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .btn-submit:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(249,115,22,0.3); }
-  .btn-submit:active { transform: translateY(0); }
-  .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
-
-  /* ════ PIPELINE VIEW ════════════════════════════════════════════ */
-  .pipeline {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 28px;
-    margin-bottom: 32px;
-    display: none;
-  }
-
-  .pipeline.active { display: block; }
-
-  .pipeline h2 {
-    font-size: 18px;
-    font-weight: 700;
-    margin-bottom: 20px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .timer {
-    font-family: var(--mono);
-    font-size: 13px;
-    color: var(--accent2);
-    margin-left: auto;
-  }
-
-  /* Pipeline steps */
-  .pipeline-steps {
-    display: grid;
-    gap: 14px;
-  }
-
-  .step-card {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px 18px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    position: relative;
-    overflow: hidden;
-    transition: all 0.3s;
-  }
-
-  .step-card.active {
-    border-color: var(--accent);
-    background: rgba(249,115,22,0.05);
-  }
-
-  .step-card.done {
-    border-color: var(--success);
-    background: rgba(74,222,128,0.05);
-  }
-
-  .step-card.error {
-    border-color: var(--danger);
-    background: rgba(248,113,113,0.05);
-  }
-
-  /* Step icon */
-  .step-icon {
-    width: 36px; height: 36px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    background: var(--border);
-    color: var(--text3);
-    font-size: 16px;
-    transition: all 0.3s;
-  }
-
-  .step-card.active .step-icon {
-    background: var(--accent);
-    color: #000;
-    animation: pulse-icon 1.5s infinite;
-  }
-
-  .step-card.done .step-icon {
-    background: var(--success);
-    color: #000;
-  }
-
-  .step-card.error .step-icon {
-    background: var(--danger);
-    color: #fff;
-  }
-
-  @keyframes pulse-icon {
-    0%, 100% { transform: scale(1); }
-    50%       { transform: scale(1.1); }
-  }
-
-  /* Step content */
-  .step-content {
-    flex: 1;
-  }
-
-  .step-title {
-    font-size: 14px;
-    font-weight: 700;
-    margin-bottom: 4px;
-  }
-
-  .step-status {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--text2);
-  }
-
-  .step-card.active .step-status { color: var(--accent); }
-  .step-card.done .step-status   { color: var(--success); }
-  .step-card.error .step-status  { color: var(--danger); }
-
-  /* Loading bar */
-  .step-card.active::after {
-    content: '';
-    position: absolute;
-    bottom: 0; left: 0;
-    width: 100%;
-    height: 2px;
-    background: var(--accent);
-    animation: slide-bar 1.5s infinite;
-  }
-
-  @keyframes slide-bar {
-    0%   { transform: translateX(-100%); }
-    100% { transform: translateX(100%); }
-  }
-
-  /* ════ RESULTS PANEL ════════════════════════════════════════════ */
-  .results-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 28px;
-    margin-bottom: 32px;
-    display: none;
-  }
-
-  .results-panel.active { display: block; }
-
-  .results-panel h2 {
-    font-size: 18px;
-    font-weight: 700;
-    margin-bottom: 20px;
-  }
-
-  .resolution-summary {
-    background: var(--surface2);
-    border: 1px solid var(--border2);
-    border-radius: 10px;
-    padding: 24px;
-    margin-bottom: 24px;
-  }
-
-  .resolution-badge {
-    display: inline-block;
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 6px 14px;
-    border-radius: 6px;
-    margin-bottom: 16px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-  }
-
-  .badge-refund    { background: rgba(34,211,238,0.15); color: var(--accent2); border: 1px solid rgba(34,211,238,0.3); }
-  .badge-reship    { background: rgba(250,204,21,0.15); color: var(--warn); border: 1px solid rgba(250,204,21,0.3); }
-  .badge-escalate  { background: rgba(192,132,252,0.15); color: var(--escalate); border: 1px solid rgba(192,132,252,0.3); }
-  .badge-partial   { background: rgba(74,222,128,0.15); color: var(--success); border: 1px solid rgba(74,222,128,0.3); }
-
-  .summary-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-
-  .summary-item {
-    padding: 14px;
-    background: rgba(255,255,255,0.02);
-    border-radius: 6px;
-  }
-
-  .summary-item label {
-    display: block;
-    font-family: var(--mono);
-    font-size: 10px;
-    color: var(--text3);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-bottom: 6px;
-  }
-
-  .summary-item .value {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  .customer-message {
-    background: rgba(34,211,238,0.08);
-    border-left: 3px solid var(--accent2);
-    padding: 16px;
-    border-radius: 0 6px 6px 0;
-    font-family: var(--serif);
-    font-style: italic;
-    color: var(--text);
-    line-height: 1.6;
-    margin-bottom: 20px;
-  }
-
-  .ticket-saved {
-    display: none;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 16px;
-    background: rgba(74,222,128,0.1);
-    border: 1px solid rgba(74,222,128,0.2);
-    border-radius: 6px;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--success);
-  }
-
-  /* Raw response */
-  .raw-response {
-    margin-top: 24px;
-  }
-
-  .raw-response summary {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--text2);
-    cursor: pointer;
-    padding: 10px 14px;
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    transition: all 0.2s;
-  }
-
-  .raw-response summary:hover {
-    border-color: var(--border2);
-    color: var(--accent);
-  }
-
-  .raw-response pre {
-    margin-top: 12px;
-    padding: 16px;
-    background: #000;
-    border: 1px solid var(--border2);
-    border-radius: 6px;
-    font-family: var(--mono);
-    font-size: 11px;
-    line-height: 1.6;
-    color: var(--accent2);
-    overflow-x: auto;
-    max-height: 400px;
-    overflow-y: auto;
-  }
-
-  /* ════ MODAL ════════════════════════════════════════════ */
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.85);
-    backdrop-filter: blur(8px);
-    z-index: 999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.3s;
-  }
-
-  .modal-overlay.open { opacity: 1; pointer-events: all; }
-
-  .modal {
-    background: var(--surface);
-    border: 1px solid var(--border2);
-    border-radius: 12px;
-    padding: 32px;
-    width: 90%;
-    max-width: 540px;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-  }
-
-  .modal h2 {
-    font-size: 20px;
-    font-weight: 700;
-    margin-bottom: 20px;
-  }
-
-  .modal .form-group {
-    margin-bottom: 18px;
-  }
-
-  .modal input {
-    width: 100%;
-    background: var(--surface2);
-    border: 1px solid var(--border2);
-    border-radius: 6px;
-    padding: 10px 14px;
-    color: var(--text);
-    font-family: var(--mono);
-    font-size: 13px;
-  }
-
-  .modal input:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  .modal-actions {
-    display: flex;
-    gap: 12px;
-    margin-top: 24px;
-  }
-
-  .btn-primary {
-    flex: 1;
-    background: var(--accent);
-    border: none;
-    color: #000;
-    font-family: var(--display);
-    font-size: 14px;
-    font-weight: 700;
-    padding: 10px 20px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .btn-primary:hover { transform: translateY(-1px); }
-
-  .btn-secondary {
-    flex: 1;
-    background: var(--surface2);
-    border: 1px solid var(--border2);
-    color: var(--text2);
-    font-family: var(--display);
-    font-size: 14px;
-    font-weight: 600;
-    padding: 10px 20px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
-
-  /* ════ TOAST ════════════════════════════════════════════ */
-  #toast {
-    position: fixed;
-    bottom: 30px; right: 30px;
-    background: var(--surface);
-    border: 1px solid var(--border2);
-    border-radius: 8px;
-    padding: 14px 20px;
-    font-family: var(--mono);
-    font-size: 13px;
-    color: var(--text);
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    z-index: 1000;
-    opacity: 0;
-    transform: translateY(20px);
-    pointer-events: none;
-    transition: all 0.3s;
-  }
-
-  #toast.show { opacity: 1; transform: translateY(0); }
-  #toast.error { border-color: var(--danger); color: var(--danger); }
-
-  /* Error message */
-  .error-msg {
-    background: rgba(248,113,113,0.1);
-    border: 1px solid rgba(248,113,113,0.3);
-    border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 20px;
-    font-family: var(--mono);
-    font-size: 13px;
-    color: var(--danger);
-    display: none;
-  }
-
-  .error-msg.show { display: block; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShopZen AI Support</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4F46E5;
+            --primary-hover: #4338CA;
+            --bg-color: #F3F4F6;
+            --chat-bg: #FFFFFF;
+            --text-main: #1F2937;
+            --text-muted: #6B7280;
+            --border: #E5E7EB;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 480px;
+            height: 85vh;
+            background: var(--chat-bg);
+            border-radius: 20px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            background: var(--chat-bg);
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--primary);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+        }
+
+        .header-title { font-weight: 600; color: var(--text-main); font-size: 1.1rem; }
+        .header-status { font-size: 0.8rem; color: #10B981; display: flex; align-items: center; gap: 4px; }
+        .header-status i { font-size: 0.5rem; }
+
+        .messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background: #FAFAFA;
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        .user-msg {
+            background: var(--primary);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .agent-msg {
+            background: white;
+            color: var(--text-main);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+            border: 1px solid var(--border);
+            white-space: pre-wrap;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        /* --- Agent Tracker UI --- */
+        .agent-tracker {
+            display: none;
+            background: white;
+            padding: 12px 20px;
+            border-top: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .tracker-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .tracker-steps {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            color: var(--border);
+            transition: all 0.3s ease;
+            position: relative;
+            flex: 1;
+        }
+
+        .step i {
+            font-size: 1.2rem;
+            background: white;
+            z-index: 2;
+        }
+
+        .step-label { font-size: 0.7rem; font-weight: 500; }
+
+        .step.active { color: var(--primary); }
+        .step.active i { animation: pulse 1.5s infinite; }
+        .step.completed { color: #10B981; }
+
+        /* Connecting lines */
+        .step:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            width: 100%;
+            height: 2px;
+            background: var(--border);
+            z-index: 1;
+        }
+        .step.completed:not(:last-child)::after { background: #10B981; }
+
+        /* --- Input Area --- */
+        .input-area {
+            padding: 16px 20px;
+            background: white;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        input {
+            flex: 1;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            outline: none;
+            font-size: 0.95rem;
+            transition: border-color 0.2s;
+            background: #F9FAFB;
+        }
+
+        input:focus { border-color: var(--primary); background: white; }
+
+        button {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: var(--primary-hover); }
+        button i { font-size: 1.1rem; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.15); } 100% { transform: scale(1); } }
+    </style>
 </head>
 <body>
 
-<div class="wrapper">
-  <!-- HEADER -->
-  <header>
-    <div class="logo">
-      <div class="logo-icon">📦</div>
-      <div class="logo-text">Shop<span>Zen</span></div>
-    </div>
-    <div class="header-right">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <div class="status-dot" id="statusDot"></div>
-        <span class="status-label" id="statusLabel">Backend: Checking...</span>
-      </div>
-      <button class="api-config-btn" onclick="openModal()">⚙ Configure</button>
-    </div>
-  </header>
-
-  <!-- SIDEBAR -->
-  <aside>
-    <div class="sidebar-section">
-      <div class="sidebar-label">Recent Tickets</div>
-      
-      <div class="order-pill intransit" onclick="fillComplaint('ORD-1891')">
+<div class="chat-container">
+    <div class="header">
+        <div class="header-icon"><i class="fa-solid fa-robot"></i></div>
         <div>
-          <div class="order-pill-id">ORD-1891</div>
-          <div class="order-pill-meta">Laptop 15in</div>
+            <div class="header-title">ShopZen Support</div>
+            <div class="header-status"><i class="fa-solid fa-circle"></i> AI Agents Online</div>
         </div>
-        <span class="order-pill-status">In Transit</span>
-      </div>
-
-      <div class="order-pill lost" onclick="fillComplaint('ORD-2045')">
-        <div>
-          <div class="order-pill-id">ORD-2045</div>
-          <div class="order-pill-meta">Headphones BT</div>
-        </div>
-        <span class="order-pill-status">Lost</span>
-      </div>
-
-      <div class="order-pill delivered" onclick="fillComplaint('ORD-1776')">
-        <div>
-          <div class="order-pill-id">ORD-1776</div>
-          <div class="order-pill-meta">Smart Watch</div>
-        </div>
-        <span class="order-pill-status">Delivered</span>
-      </div>
     </div>
 
-    <div class="sidebar-section">
-      <div class="sidebar-label">Quick Actions</div>
-      <a href="/web/ui" target="_blank" class="quick-link">🛠 ADK Web UI</a>
-      <a href="http://localhost:8080/health" target="_blank" class="quick-link">💚 Health Check</a>
-      <a href="#" onclick="clearResults(); return false;" class="quick-link">🗑 Clear Results</a>
-    </div>
-  </aside>
-
-  <!-- MAIN CONTENT -->
-  <main>
-    <!-- Section heading -->
-    <div class="section-head">
-      <h1>Order Intelligence Dashboard</h1>
-      <span class="badge">AI-Powered Triage</span>
-    </div>
-
-    <!-- Stats -->
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-label">Total Tickets</div>
-        <div class="stat-value" id="statTotal">0</div>
-      </div>
-      <div class="stat-card refund">
-        <div class="stat-label">Refunds Issued</div>
-        <div class="stat-value" id="statRefunds">0</div>
-      </div>
-      <div class="stat-card reship">
-        <div class="stat-label">Reshipments</div>
-        <div class="stat-value" id="statReship">0</div>
-      </div>
-      <div class="stat-card escalate">
-        <div class="stat-label">Escalations</div>
-        <div class="stat-value" id="statEscalate">0</div>
-      </div>
-    </div>
-
-    <!-- Error message -->
-    <div class="error-msg" id="errorMsg"></div>
-
-    <!-- Complaint input -->
-    <div class="complaint-section">
-      <h2>Submit Customer Complaint</h2>
-      <div class="form-group">
-        <label for="complaintInput">Customer Message (Ctrl+Enter to submit)</label>
-        <textarea
-          id="complaintInput"
-          placeholder="Example: My order ORD-1891 hasn't arrived yet. It's been 2 weeks. Can you check the status?"
-        ></textarea>
-      </div>
-      <button class="btn-submit" id="sendBtn" onclick="submitComplaint()">
-        <span>🚀</span>
-        <span>Run Agent Pipeline</span>
-      </button>
-    </div>
-
-    <!-- Pipeline view -->
-    <div class="pipeline" id="pipelinePanel">
-      <h2>
-        <span>⚙ Processing Pipeline</span>
-        <span class="timer" id="timer">0.0s</span>
-      </h2>
-      <div class="pipeline-steps">
-        <div class="step-card" id="step-greeter">
-          <div class="step-icon">👋</div>
-          <div class="step-content">
-            <div class="step-title">Greeter</div>
-            <div class="step-status" id="status-greeter">Waiting...</div>
-          </div>
-        </div>
-        <div class="step-card" id="step-investigator">
-          <div class="step-icon">🔍</div>
-          <div class="step-content">
-            <div class="step-title">Investigator</div>
-            <div class="step-status" id="status-investigator">Waiting...</div>
-          </div>
-        </div>
-        <div class="step-card" id="step-drafter">
-          <div class="step-icon">📝</div>
-          <div class="step-content">
-            <div class="step-title">Drafter</div>
-            <div class="step-status" id="status-drafter">Waiting...</div>
-          </div>
-        </div>
-        <div class="step-card" id="step-reporter">
-          <div class="step-icon">📊</div>
-          <div class="step-content">
-            <div class="step-title">Reporter</div>
-            <div class="step-status" id="status-reporter">Waiting...</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Results panel -->
-    <div class="results-panel" id="resultsPanel">
-      <h2>Resolution Summary</h2>
-      <div class="resolution-summary">
-        <div class="resolution-badge" id="resBadge">PROCESSING</div>
+    <div class="messages" id="chat-window">
+        <div class="message agent-msg">Hi there! I'm your ShopZen support assistant. I can help investigate issues and process refunds or replacements instantly. 
         
-        <div class="summary-grid">
-          <div class="summary-item">
-            <label>Order ID</label>
-            <div class="value" id="resOrderId">—</div>
-          </div>
-          <div class="summary-item">
-            <label>Customer</label>
-            <div class="value" id="resCustomer">—</div>
-          </div>
-          <div class="summary-item">
-            <label>Items</label>
-            <div class="value" id="resItems">—</div>
-          </div>
-          <div class="summary-item">
-            <label>Order Value · Status</label>
-            <div class="value" id="resValue">—</div>
-          </div>
-          <div class="summary-item">
-            <label>Carrier · Tracking</label>
-            <div class="value" id="resCarrier">—</div>
-          </div>
-          <div class="summary-item">
-            <label>SLA Deadline</label>
-            <div class="value" id="resSla">—</div>
-          </div>
-        </div>
-
-        <div class="customer-message" id="resMessage">
-          Your ticket has been received and is being processed.
-        </div>
-
-        <div class="ticket-saved" id="ticketSaved">
-          <span>✅</span>
-          <span>Ticket saved to <code>ticket_reports/</code></span>
-        </div>
-      </div>
-
-      <details class="raw-response">
-        <summary>🔬 View Raw Agent Response</summary>
-        <pre id="rawBody">No response yet.</pre>
-      </details>
+Please describe your issue (and include your Order ID if you have one).</div>
     </div>
 
-  </main>
+    <div class="agent-tracker" id="agent-tracker">
+        <div class="tracker-title">Live Intelligence Pipeline</div>
+        <div class="tracker-steps">
+            <div class="step" id="step-1"><i class="fa-solid fa-route"></i><span class="step-label">Routing</span></div>
+            <div class="step" id="step-2"><i class="fa-solid fa-magnifying-glass"></i><span class="step-label">Investigating</span></div>
+            <div class="step" id="step-3"><i class="fa-solid fa-scale-balanced"></i><span class="step-label">Drafting</span></div>
+            <div class="step" id="step-4"><i class="fa-solid fa-file-signature"></i><span class="step-label">Reporting</span></div>
+        </div>
+    </div>
+
+    <div class="input-area">
+        <input type="text" id="user-input" placeholder="Message ShopZen Support..." onkeypress="handleEnter(event)">
+        <button onclick="sendMessage()"><i class="fa-solid fa-paper-plane"></i></button>
+    </div>
 </div>
-
-<!-- CONFIG MODAL -->
-<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
-  <div class="modal" onclick="event.stopPropagation()">
-    <h2>API Configuration</h2>
-    <div class="form-group">
-      <label for="apiUrlInput">Backend URL</label>
-      <input type="text" id="apiUrlInput" placeholder="http://localhost:8080" />
-    </div>
-    <div class="form-group">
-      <label for="appNameInput">App Name (leave empty for auto-detect)</label>
-      <input type="text" id="appNameInput" placeholder="e.g., order_team_agent" />
-    </div>
-    <div class="modal-actions">
-      <button class="btn-primary" onclick="saveConfig()">Save & Connect</button>
-      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
-    </div>
-  </div>
-</div>
-
-<!-- TOAST -->
-<div id="toast"></div>
 
 <script>
-// ════════════════════════════════════════════════════════════════════════════
-// ShopZen Order Intelligence Agent — Frontend Controller
-// ════════════════════════════════════════════════════════════════════════════
+    const chatWindow = document.getElementById('chat-window');
+    const userInput = document.getElementById('user-input');
+    const agentTracker = document.getElementById('agent-tracker');
+    
+    let trackerInterval;
+    const sessionId = "session_" + Math.random().toString(36).substring(7);
 
-// Configuration — automatically detect if running locally or in production
-const config = {
-  baseUrl: localStorage.getItem('shopzen_url') || window.location.origin,
-  appName: localStorage.getItem('shopzen_app') || '',  // Auto-detect if empty
-};
+    async function sendMessage() {
+        const text = userInput.value.trim();
+        if (!text) return;
 
-// Statistics tracker
-const stats = { total: 0, refunds: 0, reship: 0, escalate: 0 };
+        appendMessage(text, 'user-msg');
+        userInput.value = '';
+        
+        startAgentTracker();
 
-// Toast notification
-function toast(msg, isError = false) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.className = isError ? 'show error' : 'show';
-  setTimeout(() => el.className = '', 3500);
-}
-
-// Error display
-function showError(msg) {
-  const el = document.getElementById('errorMsg');
-  el.textContent = '⚠ Error: ' + msg;
-  el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 8000);
-}
-
-// ── Health check ──────────────────────────────────────────────────────────────
-async function checkHealth() {
-  try {
-    const resp = await fetch(`${config.baseUrl}/health`, { signal: AbortSignal.timeout(3000) });
-    const ok = resp.ok;
-    document.getElementById('statusDot').style.background = ok ? 'var(--success)' : 'var(--danger)';
-    document.getElementById('statusLabel').textContent = ok ? 'Backend: Connected' : 'Backend: Offline';
-    return ok;
-  } catch {
-    document.getElementById('statusDot').style.background = 'var(--danger)';
-    document.getElementById('statusLabel').textContent = 'Backend: Offline';
-    return false;
-  }
-}
-
-// Auto-detect app name — tries /apps first (ADK ≥ 0.4), then /agents
-async function detectAppName() {
-  // Try saved value first
-  const saved = localStorage.getItem('shopzen_app');
-  if (saved) { config.appName = saved; return; }
-
-  const endpoints = [`${config.baseUrl}/apps`, `${config.baseUrl}/agents`];
-  for (const url of endpoints) {
-    try {
-      const resp = await fetch(url, { signal: AbortSignal.timeout(3000) });
-      if (!resp.ok) continue;
-      const data = await resp.json();
-      // /apps returns string[] of app names
-      // /agents returns { agents: [{name, id, ...}] }
-      let name = '';
-      if (Array.isArray(data) && data.length) {
-        name = typeof data[0] === 'string' ? data[0] : (data[0].name || data[0].id || '');
-      } else if (data.agents && data.agents.length) {
-        name = data.agents[0].name || data.agents[0].id || '';
-      }
-      if (name) {
-        config.appName = name;
-        localStorage.setItem('shopzen_app', name);
-        console.log(`✅ Auto-detected app name from ${url}:`, name);
-        return;
-      }
-    } catch (e) {
-      console.warn(`Could not reach ${url}:`, e.message);
-    }
-  }
-  console.warn('⚠ Could not auto-detect app name — open Config to set it manually.');
-}
-
-// ── Quick order fill ──────────────────────────────────────────────────────────
-function fillComplaint(orderId) {
-  const templates = {
-    'ORD-1891': `My order ${orderId} still hasn't arrived. It's been 2 weeks since I placed the order for a Laptop 15in. Can you please check the tracking status?`,
-    'ORD-2045': `I ordered Headphones BT with order ${orderId} but the package seems to be lost. The carrier shows no updates for the last 10 days.`,
-    'ORD-1776': `My order ${orderId} (Smart Watch) was marked as delivered but I never received it. Can you investigate?`
-  };
-  document.getElementById('complaintInput').value = templates[orderId] || `Issue with order ${orderId}`;
-}
-
-// Clear all results
-function clearResults() {
-  document.getElementById('pipelinePanel').classList.remove('active');
-  document.getElementById('resultsPanel').classList.remove('active');
-  document.getElementById('errorMsg').classList.remove('show');
-  ['greeter','investigator','drafter','reporter'].forEach(id => {
-    const el = document.getElementById('step-' + id);
-    el.className = 'step-card';
-    document.getElementById('status-' + id).textContent = 'Waiting...';
-  });
-  toast('Results cleared', false);
-}
-
-// ── Pipeline step updater ─────────────────────────────────────────────────────
-function setStep(stepId, state, statusText) {
-  const card = document.getElementById('step-' + stepId);
-  const status = document.getElementById('status-' + stepId);
-  card.className = 'step-card ' + state;  // states: active, done, error
-  status.textContent = statusText;
-}
-
-// ── Streaming event handler ───────────────────────────────────────────────────
-// ADK /run_sse emits JSON events with this shape:
-//   { author: "agent_name", content: { role: "model", parts: [{text: "..."}] }, ... }
-//   { author: "agent_name", actions: { transfer_to_agent: "next_agent" }, ... }
-//   { error: { message: "..." } }
-function handleStreamEvent(payload) {
-  try {
-    const evt = JSON.parse(payload);
-
-    // Agent name comes from `author` field in ADK SSE events
-    const agentName = evt.author || evt.agent || '';
-    if (agentName) {
-      const agentMap = {
-        'greeter_agent':      'greeter',
-        'investigator_agent': 'investigator',
-        'drafter_agent':      'drafter',
-        'reporter_agent':     'reporter',
-      };
-      // Normalise: lower-case, strip trailing _agent
-      const key = agentName.toLowerCase();
-      const stepId = agentMap[key] || key.replace(/_agent$/, '');
-      if (document.getElementById('step-' + stepId)) {
-        setStep(stepId, 'active', 'Processing…');
-      }
-    }
-
-    // ADK content shape: { role, parts: [{text:"..."}, ...] }
-    if (evt.content) {
-      const parts = evt.content.parts || [];
-      if (Array.isArray(parts) && parts.length) {
-        const text = parts.map(p => p.text || '').filter(Boolean).join(' ');
-        if (text) return text;
-      }
-      if (typeof evt.content === 'string') return evt.content;
-      if (evt.content.text)                return evt.content.text;
-    }
-
-    // Fallback shapes
-    if (evt.text)    return evt.text;
-    if (evt.message) return typeof evt.message === 'string' ? evt.message : (evt.message.content || '');
-
-  } catch { /* ignore malformed chunks */ }
-  return '';
-}
-
-// ═══ MAIN SUBMISSION FLOW ═════════════════════════════════════════════════════
-async function submitComplaint() {
-  const complaint = document.getElementById('complaintInput').value.trim();
-  if (!complaint) {
-    toast('Please enter a complaint.', true);
-    return;
-  }
-
-  document.getElementById('sendBtn').disabled = true;
-  document.getElementById('errorMsg').classList.remove('show');
-  
-  // Show pipeline panel
-  document.getElementById('pipelinePanel').classList.add('active');
-  document.getElementById('resultsPanel').classList.remove('active');
-  
-  // Reset steps
-  ['greeter','investigator','drafter','reporter'].forEach(id => {
-    const el = document.getElementById('step-' + id);
-    el.className = 'step-card';
-    document.getElementById('status-' + id).textContent = 'Waiting...';
-  });
-
-  // Start timer
-  let startTime = Date.now();
-  const timerInterval = setInterval(() => {
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-    document.getElementById('timer').textContent = elapsed + 's';
-  }, 100);
-
-  try {
-    setStep('greeter', 'active', 'Accepting complaint...');
-
-    // 1. Ensure we have detected app name
-    if (!config.appName) await detectAppName();
-    if (!config.appName) {
-      throw new Error('Could not detect app name. Please configure manually.');
-    }
-
-    // 2. Generate session ID
-    const userId = 'user-' + Math.random().toString(36).substring(2, 15);
-    const sessionId = 'session-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9);
-
-    let fullText = '';
-
-    // 3. Send message via ADK endpoints
-    //    Correct ADK API:
-    //      POST /run      → body: { app_name, user_id, session_id, new_message }
-    //      POST /run_sse  → same body, returns SSE stream
-    const runUrl  = `${config.baseUrl}/run`;
-    const sseUrl  = `${config.baseUrl}/run_sse`;
-    const body    = JSON.stringify({
-      app_name:   config.appName,
-      user_id:    userId,
-      session_id: sessionId,
-      new_message: {
-        role: 'user',
-        parts: [{ text: complaint }],
-      },
-    });
-    const headers = { 'Content-Type': 'application/json' };
-
-    // ── Try SSE (streaming) ───────────────────────────────────────────────
-    let usedSSE = false;
-    try {
-      const sseResp = await fetch(sseUrl, { method: 'POST', headers, body });
-      if (sseResp.ok && sseResp.headers.get('content-type')?.includes('text/event-stream')) {
-        usedSSE = true;
-        const reader  = sseResp.body.getReader();
-        const decoder = new TextDecoder();
-        let   buffer  = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop();               // keep incomplete last line
-
-          for (const line of lines) {
-            if (!line.startsWith('data:')) continue;
-            const payload = line.slice(5).trim();
-            if (payload === '[DONE]') break;
-            const chunk = handleStreamEvent(payload);
-            if (chunk) fullText += chunk + '\n';
-          }
+        try {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, session_id: sessionId })
+            });
+            
+            const data = await response.json();
+            stopAgentTracker();
+            
+            if (response.ok) {
+                appendMessage(data.reply, 'agent-msg');
+            } else {
+                appendMessage("Error: " + data.detail, 'agent-msg');
+            }
+        } catch (error) {
+            stopAgentTracker();
+            appendMessage("Network error. Make sure the backend is running.", 'agent-msg');
         }
-      }
-    } catch { /* SSE not available — fall through to regular /run */ }
-
-    // ── Fall back to regular /run ─────────────────────────────────────────
-    if (!usedSSE) {
-      const resp = await fetch(runUrl, { method: 'POST', headers, body });
-      if (!resp.ok) {
-        const errText = await resp.text();
-        throw new Error(`Agent error ${resp.status}: ${errText.substring(0, 300)}`);
-      }
-      const data = await resp.json();
-      fullText   = extractText(data);
-
-      // Simulate pipeline steps from parsed text (non-streaming fallback)
-      await advancePipelineFromText(fullText);
     }
 
-    clearInterval(timerInterval);
-    setStep('investigator', 'done', 'Order + carrier data retrieved.');
-    setStep('drafter',      'done', 'Resolution decision made.');
-    setStep('reporter',     'done', 'Closure report saved to ticket_reports/');
+    function appendMessage(text, className) {
+        const div = document.createElement('div');
+        div.className = `message ${className}`;
+        div.textContent = text;
+        chatWindow.appendChild(div);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
 
-    displayResults(fullText, complaint);
-    updateStats(fullText);
+    function handleEnter(event) {
+        if (event.key === 'Enter') sendMessage();
+    }
 
-    stats.total++;
-    document.getElementById('statTotal').textContent = stats.total;
+    // --- Simulated Agent Handoff Logic ---
+    function startAgentTracker() {
+        agentTracker.style.display = 'block';
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+        
+        // Reset all steps
+        for(let i=1; i<=4; i++) {
+            document.getElementById(`step-${i}`).className = 'step';
+        }
 
-  } catch (err) {
-    clearInterval(timerInterval);
-    showError(err.message);
-    ['greeter','investigator','drafter','reporter'].forEach(id => {
-      if (document.getElementById('step-' + id).classList.contains('active')) {
-        setStep(id, 'error', 'Error: ' + err.message.substring(0, 100));
-      }
-    });
-    toast('Pipeline failed — see error above.', true);
-  } finally {
-    document.getElementById('sendBtn').disabled = false;
-  }
-}
+        let currentStep = 1;
+        updateStep(currentStep);
 
-// Simulate step progression from final text (non-streaming fallback)
-async function advancePipelineFromText(text) {
-  const t = text.toLowerCase();
-  setStep('greeter', 'done', 'Complaint accepted.');
-  await delay(300);
-  if (t.includes('investigat') || t.includes('order')) {
-    setStep('investigator', 'done', 'Order + carrier data retrieved.');
-    await delay(300);
-  }
-  if (t.includes('refund') || t.includes('reship') || t.includes('escalat') || t.includes('resolution')) {
-    setStep('drafter', 'done', 'Resolution decision made.');
-    await delay(300);
-  }
-}
+        // Simulate the sequential agent handoffs
+        // (Greeter -> Investigator -> Drafter -> Reporter)
+        trackerInterval = setInterval(() => {
+            if (currentStep < 4) {
+                document.getElementById(`step-${currentStep}`).classList.remove('active');
+                document.getElementById(`step-${currentStep}`).classList.add('completed');
+                currentStep++;
+                updateStep(currentStep);
+            }
+        }, 2500); // Progress every 2.5 seconds
+    }
 
-function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+    function updateStep(step) {
+        document.getElementById(`step-${step}`).classList.add('active');
+    }
 
-// ── Extract text from various ADK response shapes ─────────────────────────────
-function extractText(data) {
-  if (typeof data === 'string') return data;
-  // ADK /run returns an array of turn objects
-  if (Array.isArray(data)) {
-    return data.flatMap(turn => {
-      const content = turn.content || turn.message || turn;
-      if (typeof content === 'string') return [content];
-      const parts = content.parts || [];
-      return parts.map(p => p.text || '').filter(Boolean);
-    }).join('\n\n');
-  }
-  if (data.response)  return data.response;
-  if (data.content)   return typeof data.content === 'string'
-    ? data.content
-    : (data.content.parts || []).map(p => p.text || '').join('\n');
-  if (data.messages)  return data.messages.map(m => m.content || m.text || '').join('\n\n');
-  if (data.text)      return data.text;
-  return JSON.stringify(data, null, 2);
-}
-
-// ── Display results ───────────────────────────────────────────────────────────
-function displayResults(rawText, complaint) {
-  document.getElementById('resultsPanel').classList.add('active');
-  document.getElementById('rawBody').textContent = rawText;
-
-  const text = rawText.toLowerCase();
-  let action  = 'PROCESSING';
-  let badgeCls = '';
-
-  if      (text.includes('partial_refund') || text.includes('partial refund')) { action = 'PARTIAL_REFUND'; badgeCls = 'badge-partial'; }
-  else if (text.includes('refund'))   { action = 'REFUND';   badgeCls = 'badge-refund'; }
-  else if (text.includes('reship') || text.includes('re-ship')) { action = 'RESHIP'; badgeCls = 'badge-reship'; }
-  else if (text.includes('escalat'))  { action = 'ESCALATE'; badgeCls = 'badge-escalate'; }
-
-  const badge = document.getElementById('resBadge');
-  badge.textContent = action;
-  badge.className   = 'resolution-badge ' + badgeCls;
-
-  const orderMatch = complaint.match(/ORD-\d+/i);
-  document.getElementById('resOrderId').textContent = orderMatch ? orderMatch[0].toUpperCase() : '—';
-
-  const nameMatch = rawText.match(/Customer\s*[:\-]\s*([A-Z][a-z]+ [A-Z][a-z]+)/);
-  document.getElementById('resCustomer').textContent = nameMatch ? nameMatch[1] : 'Customer';
-
-  const itemMatch = rawText.match(/items?\s*[:\-]\s*(.+?)(?:\n|,{2}|order value)/i);
-  document.getElementById('resItems').textContent = itemMatch ? itemMatch[1].substring(0,60) : '—';
-
-  const valMatch  = rawText.match(/(?:₹|INR|Rs\.?)\s*([\d,]+)/i);
-  const statMatch = rawText.match(/(?:order\s+)?status[:\-]\s*(\w[\w\s]+?)(?:\n|carrier)/i);
-  document.getElementById('resValue').textContent =
-    (valMatch ? '₹' + valMatch[1] : '—') + (statMatch ? ' · ' + statMatch[1].trim() : '');
-
-  const carrierMatch = rawText.match(/carrier\s*[:\-]\s*(\w+)/i);
-  const trackMatch   = rawText.match(/tracking(?:\s+id)?\s*[:\-]\s*([\w]+)/i);
-  document.getElementById('resCarrier').textContent =
-    (carrierMatch ? carrierMatch[1] : '—') + (trackMatch ? ' · ' + trackMatch[1] : '');
-
-  const slaMatch = rawText.match(/SLA\s*[:\-]\s*(.+?)(?:\n|customer)/i);
-  document.getElementById('resSla').textContent = slaMatch ? slaMatch[1].trim().substring(0,60) : '24 hours';
-
-  const msgMatch = rawText.match(/customer[- ]?(?:facing\s+)?message\s*[:\-]\s*[""]?([^""\n]{20,300})/i);
-  document.getElementById('resMessage').textContent =
-    msgMatch ? msgMatch[1].trim().replace(/[""]/g,'') :
-    'Your ticket has been received and is being processed. A resolution will be applied within 24 hours.';
-
-  document.getElementById('ticketSaved').style.display = 'flex';
-}
-
-function updateStats(rawText) {
-  const t = rawText.toLowerCase();
-  if      (t.includes('partial_refund') || t.includes('partial refund')) { /* separate counter if needed */ }
-  else if (t.includes('refund'))  { stats.refunds++;  document.getElementById('statRefunds').textContent  = stats.refunds; }
-  else if (t.includes('reship'))  { stats.reship++;   document.getElementById('statReship').textContent   = stats.reship; }
-  else if (t.includes('escalat')) { stats.escalate++; document.getElementById('statEscalate').textContent = stats.escalate; }
-}
-
-// ── Modal ─────────────────────────────────────────────────────────────────────
-function openModal() {
-  document.getElementById('apiUrlInput').value  = config.baseUrl;
-  document.getElementById('appNameInput').value = config.appName;
-
-  document.getElementById('modalOverlay').classList.add('open');
-}
-
-function closeModal(e) {
-  if (!e || e.target === document.getElementById('modalOverlay')) {
-    document.getElementById('modalOverlay').classList.remove('open');
-  }
-}
-
-async function saveConfig() {
-  const url = document.getElementById('apiUrlInput').value.trim().replace(/\/$/, '');
-  const app = document.getElementById('appNameInput').value.trim();
-  if (!url) { toast('Please enter a URL.', true); return; }
-
-  config.baseUrl = url;
-  config.appName = app;
-  localStorage.setItem('shopzen_url', config.baseUrl);
-  localStorage.setItem('shopzen_app', config.appName);
-
-  closeModal();
-
-  if (!config.appName) await detectAppName();
-  const ok = await checkHealth();
-  toast(
-    ok ? `✅ Connected! App: ${config.appName || '(detecting…)'}` : '⚠ Backend unreachable — check the URL.',
-    !ok
-  );
-}
-
-// ── Init ──────────────────────────────────────────────────────────────────────
-checkHealth();
-detectAppName();  // Auto-detect on page load
-setInterval(checkHealth, 15000);
-
-document.getElementById('complaintInput').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.ctrlKey) submitComplaint();
-});
+    function stopAgentTracker() {
+        clearInterval(trackerInterval);
+        agentTracker.style.display = 'none';
+    }
 </script>
+
 </body>
 </html>
