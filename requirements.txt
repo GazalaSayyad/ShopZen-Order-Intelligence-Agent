@@ -1,0 +1,7 @@
+# Python dependencies for the E-Commerce Order Intelligence Agent Team.
+# Pinned versions match the original codelab for stability.
+google-adk==1.27.5
+fastapi==0.135.2
+uvicorn==0.42.0
+python-dotenv==1.0.1
+google-cloud-logging==3.11.4

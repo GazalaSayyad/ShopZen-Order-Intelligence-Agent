@@ -1,0 +1,56 @@
+# ============================================================
+# hpa.yaml — HorizontalPodAutoscaler
+# E-Commerce Order Intelligence Agent Team
+#
+# Automatically scales agent pods between 1 and 10 replicas
+# based on CPU utilisation. Suitable for production support
+# queues with unpredictable ticket volume spikes.
+# ============================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: order-agent-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: order-agent
+
+  # Always keep at least 1 replica so no ticket is ever dropped
+  minReplicas: 1
+
+  # Scale up to 10 during flash sales / outage events
+  maxReplicas: 10
+
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        # Add a new pod when average CPU across all pods exceeds 50%
+        averageUtilization: 50
+
+  # Optional: also scale on memory pressure (useful for LLM workloads)
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 70
+
+  behavior:
+    scaleUp:
+      # React quickly to traffic spikes — wait only 30s before scaling up
+      stabilizationWindowSeconds: 30
+      policies:
+      - type: Pods
+        value: 2          # Add at most 2 pods per scaling event
+        periodSeconds: 60
+    scaleDown:
+      # Cool down slowly to avoid flapping — wait 5 min before scaling down
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Pods
+        value: 1          # Remove at most 1 pod per scaling event
+        periodSeconds: 120

@@ -1,0 +1,68 @@
+# ============================================================
+# deployment.yaml — Kubernetes manifests for GKE deployment
+# E-Commerce Order Intelligence Agent Team
+#
+# Project: orderrproject-v7
+# Region:  us-central1
+# ============================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-agent
+  labels:
+    app: order-agent
+    tier: ai-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-agent
+  template:
+    metadata:
+      labels:
+        app: order-agent
+    spec:
+      serviceAccountName: order-agent-sa
+      containers:
+      - name: order-agent
+        imagePullPolicy: Always
+        image: us-central1-docker.pkg.dev/orderrproject-v7/order-agent-repo/order-agent:latest
+        resources:
+          requests:
+            memory: "256Mi"        # ultra-minimal
+            cpu: "100m"            # ultra-minimal
+            ephemeral-storage: "128Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+            ephemeral-storage: "256Mi"
+        ports:
+        - containerPort: 8080
+        env:
+        - name: PORT
+          value: "8080"
+        - name: GOOGLE_CLOUD_PROJECT
+          value: "orderrproject-v7"
+        - name: GOOGLE_CLOUD_LOCATION
+          value: "us-central1"
+        - name: GOOGLE_GENAI_USE_VERTEXAI
+          value: "true"
+        - name: MODEL
+          value: "gemini-2.5-flash-lite"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-agent
+  labels:
+    app: order-agent
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+  selector:
+    app: order-agent
